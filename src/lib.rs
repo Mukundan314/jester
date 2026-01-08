@@ -1,3 +1,7 @@
+#![feature(portable_simd)]
+
+pub mod luajit_rng;
+
 pub fn add(left: u64, right: u64) -> u64 {
     left + right
 }
