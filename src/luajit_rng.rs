@@ -9,6 +9,7 @@ impl<const N: usize> LuaJitRng<N>
 where
     LaneCount<N>: SupportedLaneCount,
 {
+    #[inline]
     pub fn new(mut d: Simd<f64, N>) -> Self {
         debug_assert!(d.simd_ge(Simd::splat(0.0)).all());
         let mut rng = Self(std::array::from_fn(|_| {
@@ -16,7 +17,7 @@ where
             d.to_bits()
         }));
 
-        // More accurate version (only relavant for very specific seeds)
+        // More accurate version (~8% slower); handles seeds impossible in Balatro:
         // let mut rng = Self([2, 64, 512, 131072].map(Simd::splat).map(|m| {
         //     d = d * Simd::splat(std::f64::consts::PI) + Simd::splat(std::f64::consts::E);
         //     let u = d.to_bits();
@@ -24,16 +25,18 @@ where
         // }));
 
         for _ in 0..10 {
-            rng.next_u64();
+            rng.next();
         }
 
         rng
     }
 
+    #[inline]
     fn tw223_gen(z: Simd<u64, N>, k: u64, q: u64, s: u64) -> Simd<u64, N> {
         (((z << q) ^ z) >> (k - s)) ^ ((z & Simd::splat(!(!0 >> k))) << s)
     }
 
+    #[inline]
     fn next_u64(&mut self) -> Simd<u64, N> {
         self.0[0] = Self::tw223_gen(self.0[0], 63, 31, 18);
         self.0[1] = Self::tw223_gen(self.0[1], 58, 19, 28);
@@ -42,6 +45,7 @@ where
         self.0[0] ^ self.0[1] ^ self.0[2] ^ self.0[3]
     }
 
+    #[inline]
     pub fn next(&mut self) -> Simd<f64, N> {
         let exponent = Simd::splat(0x3ff << 52);
         let mantissa = self.next_u64() & Simd::splat(!0 >> 12);
