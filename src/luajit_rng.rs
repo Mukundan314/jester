@@ -11,9 +11,9 @@ where
 {
     #[inline]
     pub fn new(mut d: Simd<f64, N>) -> Self {
-        debug_assert!(d.simd_ge(Simd::splat(0.0)).all());
         let mut rng = Self(std::array::from_fn(|_| {
             d = d * Simd::splat(std::f64::consts::PI) + Simd::splat(std::f64::consts::E);
+            debug_assert!(d.to_bits().simd_ge(Simd::splat(131072)).all());
             d.to_bits()
         }));
 
@@ -58,12 +58,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn initial_state() {
+    fn initial_state_zero() {
         let rng = LuaJitRng::new(Simd::from_array([0.0]));
         assert_eq!(rng.0[0], Simd::from_array([11588456006894771084]));
         assert_eq!(rng.0[1], Simd::from_array([8523670790150465103]));
         assert_eq!(rng.0[2], Simd::from_array([5846242980159741610]));
         assert_eq!(rng.0[3], Simd::from_array([3037422542655043879]));
+    }
+
+    #[test]
+    fn initial_state_nan() {
+        let rng = LuaJitRng::new(Simd::from_array([-f64::NAN]));
+        assert_eq!(rng.0[0], Simd::from_array([27018299235631872]));
+        assert_eq!(rng.0[1], Simd::from_array([17883795769555705853]));
+        assert_eq!(rng.0[2], Simd::from_array([281440633620464]));
+        assert_eq!(rng.0[3], Simd::from_array([18159604546237104071]));
     }
 
     #[test]
