@@ -2,6 +2,7 @@ use std::f64::consts::{E, PI};
 use std::simd::prelude::*;
 use std::simd::{LaneCount, SupportedLaneCount};
 
+#[derive(Copy, Clone)]
 pub struct LuaJitRng<const N: usize>([Simd<u64, N>; 4])
 where
     LaneCount<N>: SupportedLaneCount;
