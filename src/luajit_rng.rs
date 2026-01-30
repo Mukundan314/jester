@@ -33,12 +33,11 @@ where
         rng
     }
 
-    #[inline]
     fn tw223_gen(z: Simd<u64, N>, k: u64, q: u64, s: u64) -> Simd<u64, N> {
         (((z << q) ^ z) >> (k - s)) ^ ((z & Simd::splat(!(!0 >> k))) << s)
     }
 
-    #[inline]
+    #[inline(always)]
     fn next_u64(&mut self) -> Simd<u64, N> {
         self.0[0] = Self::tw223_gen(self.0[0], 63, 31, 18);
         self.0[1] = Self::tw223_gen(self.0[1], 58, 19, 28);

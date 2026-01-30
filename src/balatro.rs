@@ -2,7 +2,6 @@ use std::f64::consts::PI;
 use std::simd::prelude::*;
 use std::simd::{LaneCount, StdFloat, SupportedLaneCount};
 
-#[inline]
 fn round13<const N: usize>(a: Simd<f64, N>) -> Simd<f64, N>
 where
     LaneCount<N>: SupportedLaneCount,
