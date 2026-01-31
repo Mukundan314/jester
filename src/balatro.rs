@@ -1,21 +1,15 @@
 use std::f64::consts::PI;
 use std::simd::prelude::*;
-use std::simd::{LaneCount, StdFloat, SupportedLaneCount};
+use std::simd::StdFloat;
 
-fn round13<const N: usize>(a: Simd<f64, N>) -> Simd<f64, N>
-where
-    LaneCount<N>: SupportedLaneCount,
-{
+fn round13<const N: usize>(a: Simd<f64, N>) -> Simd<f64, N> {
     let scale = Simd::splat(1e13);
     let magic = Simd::splat(1.0 / f64::EPSILON);
     (a.mul_add(scale, magic) - magic) / scale
 }
 
 #[inline]
-pub fn state_step<const N: usize>(seed: Simd<f64, N>) -> Simd<f64, N>
-where
-    LaneCount<N>: SupportedLaneCount,
-{
+pub fn state_step<const N: usize>(seed: Simd<f64, N>) -> Simd<f64, N> {
     round13((Simd::splat(2.134453429141) + seed * Simd::splat(1.72431234)).fract())
 }
 
@@ -24,10 +18,7 @@ pub fn hash_step<const N: usize>(
     curr: Simd<f64, N>,
     byte: Simd<f64, N>,
     idx: Simd<f64, N>,
-) -> Simd<f64, N>
-where
-    LaneCount<N>: SupportedLaneCount,
-{
+) -> Simd<f64, N> {
     (Simd::splat(1.1239285023) / curr * byte * Simd::splat(PI) + Simd::splat(PI) * idx).fract()
 }
 
