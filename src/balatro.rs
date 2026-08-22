@@ -23,6 +23,7 @@ pub fn hash_step<const N: usize>(
 }
 
 #[cfg(test)]
+#[allow(unused_imports, unused_macros)]  // TODO: find a more elegant way
 mod tests {
     use super::*;
 
@@ -67,5 +68,26 @@ mod tests {
     fn hash_step_works() {
         check!(hash_step, ([1.0], [65.0], [8.0]), [0.6429004177992113]);
         check!(hash_step, ([0.7718882058993789], [97.0], [2.0]), [0.0]);
+    }
+}
+
+#[cfg(test)]
+mod benchmarks {
+    use super::*;
+    use divan::black_box;
+    use divan::counter::ItemsCount;
+
+    #[divan::bench(name = "state_step", counters = [ItemsCount::new(8_usize)])]
+    fn bench_state_step() -> Simd<f64, 8> {
+        state_step(black_box(Simd::splat(1.0)))
+    }
+
+    #[divan::bench(name = "hash_step", counters = [ItemsCount::new(8_usize)])]
+    fn bench_hash_step() -> Simd<f64, 8> {
+        hash_step(
+            black_box(Simd::splat(1.0)),
+            black_box(Simd::splat(1.0)),
+            black_box(Simd::splat(1.0)),
+        )
     }
 }

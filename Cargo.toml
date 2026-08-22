@@ -6,8 +6,9 @@ edition = "2024"
 [dependencies]
 
 [dev-dependencies]
-criterion = "0.8.1"
+divan = "0.1.21"
 
 [[bench]]
 name = "bench"
+path = "src/bench.rs"
 harness = false
