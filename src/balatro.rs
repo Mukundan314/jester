@@ -2,18 +2,19 @@ use std::f64::consts::PI;
 use std::simd::prelude::*;
 use std::simd::StdFloat;
 
+#[inline(always)]
 fn round13<const N: usize>(a: Simd<f64, N>) -> Simd<f64, N> {
     let scale = Simd::splat(1e13);
     let magic = Simd::splat(1.0 / f64::EPSILON);
     (a.mul_add(scale, magic) - magic) / scale
 }
 
-#[inline]
+#[inline(always)]
 pub fn state_step<const N: usize>(seed: Simd<f64, N>) -> Simd<f64, N> {
     round13((Simd::splat(2.134453429141) + seed * Simd::splat(1.72431234)).fract())
 }
 
-#[inline]
+#[inline(always)]
 pub fn hash_step<const N: usize>(
     curr: Simd<f64, N>,
     byte: Simd<f64, N>,

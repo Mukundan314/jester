@@ -5,7 +5,7 @@ use std::simd::prelude::*;
 pub struct LuaJitRng<const N: usize>([Simd<u64, N>; 4]);
 
 impl<const N: usize> LuaJitRng<N> {
-    #[inline]
+    #[inline(always)]
     pub fn new(mut d: Simd<f64, N>) -> Self {
         let mut rng = Self(std::array::from_fn(|_| {
             d = d * Simd::splat(PI) + Simd::splat(E);
@@ -13,63 +13,44 @@ impl<const N: usize> LuaJitRng<N> {
             d.to_bits()
         }));
 
-        // More accurate version (~10% slower); handles seeds impossible in Balatro:
+        // More accurate version but bit slower; handles seeds impossible in Balatro:
         // let mut rng = Self([2, 64, 512, 131072].map(Simd::splat).map(|m| {
         //     d = d * Simd::splat(PI) + Simd::splat(E);
         //     let u = d.to_bits();
         //     u + (u.simd_lt(m).to_simd().cast::<u64>() & m)
         // }));
 
-        // Performs the 10 warmup rounds; ~50% faster than a naive loop
-        rng.0[0] = ((rng.0[0] & Simd::splat(0x00000001fffffffe)) << 20)
-            ^ ((rng.0[0] & Simd::splat(0x00000001fffffffe)) << 22)
-            ^ ((rng.0[0] & Simd::splat(0x0000000000000ffe)) << 52)
-            ^ ((rng.0[0] & Simd::splat(0x00000000000007fe)) << 53)
-            ^ ((rng.0[0] & Simd::splat(0x00000000000003fe)) << 54)
-            ^ (rng.0[0] >> 9)
-            ^ (rng.0[0] >> 11)
-            ^ ((rng.0[0] & Simd::splat(0x00000001fffff000)) >> 12)
-            ^ ((rng.0[0] & Simd::splat(0xfffffffe00000000)) >> 10)
-            ^ ((rng.0[0] & Simd::splat(0x000007fe00000000)) << 21)
-            ^ (rng.0[0] >> 41)
-            ^ (rng.0[0] >> 43);
+        // Performs the 10 warmup rounds
+        rng.0[0] = {
+            let z = rng.0[0] & Simd::splat(u64::MAX << 1);
+            let z = z ^ (z << 31);
+            let a = z ^ (z >> 2);
+            (a >> 9) ^ (a >> 41) ^ (z >> 10) ^ (z << 21) ^ (z << 53) ^ (z << 54)
+        };
 
-        rng.0[1] = ((rng.0[1] & Simd::splat(0x00001fffffffffc0)) << 7)
-            ^ ((rng.0[1] & Simd::splat(0x00ffffffffffffc0)) << 8)
-            ^ ((rng.0[1] & Simd::splat(0x00001fffffffffc0)) << 9)
-            ^ ((rng.0[1] & Simd::splat(0x000000000003ffc0)) << 46)
-            ^ ((rng.0[1] & Simd::splat(0x000000000000ffc0)) << 48)
-            ^ (rng.0[1] >> 10)
-            ^ (rng.0[1] >> 12)
-            ^ ((rng.0[1] & Simd::splat(0x00001fffc0000000)) >> 30)
-            ^ ((rng.0[1] & Simd::splat(0x00001fff80000000)) >> 31)
-            ^ ((rng.0[1] & Simd::splat(0x00001fff00000000)) >> 32)
-            ^ (rng.0[1] >> 49)
-            ^ (rng.0[1] >> 50)
-            ^ (rng.0[1] >> 51);
+        rng.0[1] = {
+            let z = rng.0[1] & Simd::splat(u64::MAX << 6);
+            let z = z ^ (z << 19);
+            let a = z ^ (z >> 2);
+            (a >> 10) ^ (a >> 49) ^ (z >> 50) ^ (z << 8) ^ (z << 27) ^ (z << 48)
+        };
 
-        rng.0[2] = ((rng.0[2] & Simd::splat(0x000000fffffffe00)) << 8)
-            ^ ((rng.0[2] & Simd::splat(0x0001fffffffffe00)) << 15)
-            ^ ((rng.0[2] & Simd::splat(0x0000000001fffe00)) << 39)
-            ^ ((rng.0[2] & Simd::splat(0x000000ffff800000)) >> 23)
-            ^ (rng.0[2] >> 40)
-            ^ ((rng.0[2] & Simd::splat(0xffffff0000000000)) >> 16)
-            ^ (rng.0[2] >> 47);
+        rng.0[2] = {
+            let z = rng.0[2] & Simd::splat(u64::MAX << 9);
+            let z = z ^ (z << 24);
+            (z >> 47) ^ (z >> 40) ^ (z >> 16) ^ (z << 15)
+        };
 
-        rng.0[3] = ((rng.0[3] & Simd::splat(0xfffffffffffe0000)) >> 14)
-            ^ ((rng.0[3] & Simd::splat(0x000007fffffe0000)) << 2)
-            ^ ((rng.0[3] & Simd::splat(0x0000000ffffe0000)) << 28)
-            ^ ((rng.0[3] & Simd::splat(0x000000007ffe0000)) << 33)
-            ^ (rng.0[3] >> 19)
-            ^ ((rng.0[3] & Simd::splat(0x000007ffff000000)) >> 24)
-            ^ ((rng.0[3] & Simd::splat(0x0000070000000000)) >> 40)
-            ^ ((rng.0[3] & Simd::splat(0x01fff80000000000)) << 7)
-            ^ (rng.0[3] >> 45)
-            ^ (rng.0[3] >> 61);
+        rng.0[3] = {
+            let z = rng.0[3] & Simd::splat(u64::MAX << 17);
+            let z = z ^ (z << 21);
+            (z >> 61) ^ (z >> 45) ^ (z >> 19) ^ (z >> 14) ^ (z << 7) ^ (z << 33)
+        };
 
         rng
     }
 
+    #[inline(always)]
     fn tw223_gen(z: Simd<u64, N>, k: u64, q: u64, s: u64) -> Simd<u64, N> {
         (((z << q) ^ z) >> (k - s)) ^ ((z & Simd::splat(!(!0 >> k))) << s)
     }
@@ -83,7 +64,7 @@ impl<const N: usize> LuaJitRng<N> {
         self.0[0] ^ self.0[1] ^ self.0[2] ^ self.0[3]
     }
 
-    #[inline]
+    #[inline(always)]
     pub fn random(&mut self) -> Simd<f64, N> {
         let exponent = Simd::splat(0x3ff << 52);
         let mantissa = self.next_u64() & Simd::splat(!0 >> 12);
