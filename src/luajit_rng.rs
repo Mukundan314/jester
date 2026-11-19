@@ -73,7 +73,7 @@ impl<const N: usize> LuaJitRng<N> {
 }
 
 #[cfg(test)]
-#[allow(unused_imports, unused_macros)]  // TODO: find a more elegant way
+#[allow(unused_imports, unused_macros)] // TODO: find a more elegant way
 mod tests {
     use super::*;
 

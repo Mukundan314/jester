@@ -5,8 +5,8 @@ use crate::balatro::state_step;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Source<const N: usize> {
+    pub hash: Simd<f64, N>,
     pub state: Simd<f64, N>,
-    pub seed_hash: Simd<f64, N>,
 }
 
 impl<const N: usize> Iterator for Source<N> {
@@ -15,7 +15,7 @@ impl<const N: usize> Iterator for Source<N> {
     #[inline(always)]
     fn next(&mut self) -> Option<Self::Item> {
         self.state = state_step(self.state);
-        Some((self.state + self.seed_hash) * Simd::splat(0.5))
+        Some((self.state + self.hash) * Simd::splat(0.5))
     }
 
     #[inline(always)]
