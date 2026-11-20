@@ -2,6 +2,7 @@ use std::f64::consts::PI;
 use std::simd::prelude::*;
 use std::simd::StdFloat;
 
+/// Rounds each lane in `[0.0, 1.0]` to 13 decimal places, with ties to even.
 #[inline(always)]
 fn round13<const N: usize>(a: Simd<f64, N>) -> Simd<f64, N> {
     let scale = Simd::splat(1e13);
@@ -24,51 +25,70 @@ pub fn hash_step<const N: usize>(
 }
 
 #[cfg(test)]
-#[allow(unused_imports, unused_macros)] // TODO: find a more elegant way
+#[allow(unused_imports, unused_macros)] // The benchmark target also builds this module.
 mod tests {
     use super::*;
 
-    macro_rules! check {
-        ($func:ident, ($($input:expr),+), $expected:expr) => {
+    macro_rules! assert_case {
+        ($function:ident($($input:expr),+ $(,)?) => $expected:expr) => {{
+            let mut inputs = Vec::new();
+            let mut to_lane = |input| {
+                inputs.push(input);
+                Simd::from_array([input])
+            };
+
             assert_eq!(
-                $func($(Simd::from_array($input)),+),
-                Simd::from_array($expected),
-                "{}{}",
-                stringify!($func),
-                stringify!(($($input),+)),
+                $function($(to_lane($input)),+)[0],
+                $expected,
+                "{}({})",
+                stringify!($function),
+                format!("{inputs:?}").trim_matches(['[', ']']),
             );
+        }};
+    }
+
+    #[test]
+    fn round13_extremes() {
+        assert_case!(round13(0.0) => 0.0);
+        assert_case!(round13(1.0) => 1.0);
+    }
+
+    #[test]
+    fn round13_midpoints() {
+        // Test the odd multiples of 1 / 2^14. These are the midpoints that f64
+        // can represent exactly.
+
+        let denominator = 1 << 14;
+        for n in (1..denominator).step_by(2) {
+            let midpoint = n as f64 / denominator as f64;
+            let lower = n * 5_u64.pow(13) / 2;
+            let expected = (lower + lower % 2) as f64 / 1e13;
+            assert_case!(round13(midpoint) => expected);
         }
     }
 
     #[test]
-    fn round13_preserves_zero() {
-        check!(round13, ([0.0]), [0.0]);
-    }
-
-    #[test]
-    fn round13_ties_to_even() {
-        check!(round13, ([0.50006103515625]), [0.5000610351562]);
-        check!(round13, ([0.25018310546875]), [0.2501831054688]);
-    }
-
-    #[test]
-    fn round13_almost_midpoint() {
-        check!(round13, ([0.46326549292824999]), [0.4632654929282]);
-        check!(round13, ([0.46326549292825003]), [0.4632654929283]);
+    fn round13_near_midpoints() {
+        // Below midpoint that round down and up, respectively.
+        assert_case!(round13(0.00000026237625) => 0.0000002623762);
+        assert_case!(round13(0.00000000080395) => 0.0000000008039);
+        // Above midpoint that round down and up, respectively.
+        assert_case!(round13(0.00000000000045) => 0.0000000000005);
+        assert_case!(round13(0.00000002599135) => 0.0000000259914);
     }
 
     #[test]
     fn state_step_works() {
-        check!(state_step, ([0.0]), [0.134453429141]);
-        check!(state_step, ([1.0]), [0.858765769141]);
-        check!(state_step, ([0.5019662335995346]), [0.0]);
-        check!(state_step, ([0.5019662335995246]), [1.0]);
+        assert_case!(state_step(0.0) => 0.134453429141);
+        assert_case!(state_step(1.0) => 0.858765769141);
+        assert_case!(state_step(0.5019662335995346) => 0.0);
+        assert_case!(state_step(0.5019662335995246) => 1.0);
     }
 
     #[test]
     fn hash_step_works() {
-        check!(hash_step, ([1.0], [65.0], [8.0]), [0.6429004177992113]);
-        check!(hash_step, ([0.7718882058993789], [97.0], [2.0]), [0.0]);
+        assert_case!(hash_step(1.0, 65.0, 8.0) => 0.6429004177992113);
+        assert_case!(hash_step(0.7718882058993789, 97.0, 2.0) => 0.0);
     }
 }
 
