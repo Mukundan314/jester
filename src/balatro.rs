@@ -10,11 +10,18 @@ fn round13<const N: usize>(a: Simd<f64, N>) -> Simd<f64, N> {
     (a.mul_add(scale, magic) - magic) / scale
 }
 
+/// Advances Balatro's `pseudoseed` state by one step in each SIMD lane.
 #[inline(always)]
 pub fn state_step<const N: usize>(seed: Simd<f64, N>) -> Simd<f64, N> {
     round13((Simd::splat(2.134453429141) + seed * Simd::splat(1.72431234)).fract())
 }
 
+/// Advances Balatro's `pseudohash` by one byte in each SIMD lane.
+///
+/// Start with `curr = 1.0` in each lane and process the input bytes from last
+/// to first. Pass the byte value and its original one-based position as `f64`
+/// values, so `idx` counts down from the input length to `1`. Use the returned
+/// value as `curr` for the next byte. The final value is the hash.
 #[inline(always)]
 pub fn hash_step<const N: usize>(
     curr: Simd<f64, N>,
