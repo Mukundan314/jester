@@ -29,33 +29,42 @@ impl<const N: usize> LuaJitRng<N> {
         rng
     }
 
-    /// Applies the combined state transition for 10 warmup rounds.
+    /// Extracts an independent scalar RNG at the current state of a lane.
+    #[inline(always)]
+    pub fn lane(&self, lane: usize) -> LuaJitRng<1> {
+        LuaJitRng(std::array::from_fn(|i| Simd::from_array([self.0[i][lane]])))
+    }
+
+    /// Advances the state by 11 steps.
     #[inline(always)]
     fn warmup(&mut self) {
         self.0[0] = {
             let z = self.0[0] & Simd::splat(u64::MAX << 1);
-            let z = z ^ (z << 31);
-            let a = z ^ (z >> 2);
-            (a >> 9) ^ (a >> 41) ^ (z >> 10) ^ (z << 21) ^ (z << 53) ^ (z << 54)
+            let t = z ^ (z << 31);
+            let a = t ^ (t >> 2);
+            (t >> 57) ^ (a >> 54) ^ (a >> 23) ^ (t << 7) ^ (z << 8) ^ (t << 9)
         };
 
         self.0[1] = {
             let z = self.0[1] & Simd::splat(u64::MAX << 6);
-            let z = z ^ (z << 19);
-            let a = z ^ (z >> 2);
-            (a >> 10) ^ (a >> 49) ^ (z >> 50) ^ (z << 8) ^ (z << 27) ^ (z << 48)
+            let t = z ^ (z << 19);
+            let a = t ^ (t >> 2);
+            let b = a ^ (t >> 1);
+            (b >> 60) ^ (a >> 40) ^ (b >> 21) ^ (a << 18) ^ (z << 36)
         };
 
         self.0[2] = {
             let z = self.0[2] & Simd::splat(u64::MAX << 9);
-            let z = z ^ (z << 24);
-            (z >> 47) ^ (z >> 40) ^ (z >> 16) ^ (z << 15)
+            let t = z ^ (z << 24);
+            (t >> 40) ^ (t >> 33) ^ (t >> 9) ^ (t << 22)
         };
 
         self.0[3] = {
             let z = self.0[3] & Simd::splat(u64::MAX << 17);
-            let z = z ^ (z << 21);
-            (z >> 61) ^ (z >> 45) ^ (z >> 19) ^ (z >> 14) ^ (z << 7) ^ (z << 33)
+            let t = z ^ (z << 21);
+            let a = t ^ (t >> 5);
+            let b = a ^ (t >> 10);
+            (b >> 53) ^ (t >> 37) ^ (a >> 6) ^ (t << 15) ^ (z << 41)
         };
     }
 
@@ -65,20 +74,32 @@ impl<const N: usize> LuaJitRng<N> {
     }
 
     #[inline(always)]
-    fn next_u64(&mut self) -> Simd<u64, N> {
+    fn advance(&mut self) {
         self.0[0] = Self::tw223_gen(self.0[0], 63, 31, 18);
         self.0[1] = Self::tw223_gen(self.0[1], 58, 19, 28);
         self.0[2] = Self::tw223_gen(self.0[2], 55, 24, 7);
         self.0[3] = Self::tw223_gen(self.0[3], 47, 21, 8);
+    }
+
+    #[inline(always)]
+    fn peek_u64(&self) -> Simd<u64, N> {
         self.0[0] ^ self.0[1] ^ self.0[2] ^ self.0[3]
+    }
+
+    /// Returns the next pseudorandom value without advancing the RNG.
+    #[inline(always)]
+    pub fn peek(&self) -> Simd<f64, N> {
+        let exponent = Simd::splat(0x3ff << 52);
+        let mantissa = self.peek_u64() & Simd::splat(!0 >> 12);
+        Simd::<f64, N>::from_bits(exponent | mantissa) - Simd::splat(1.0)
     }
 
     /// Returns the next pseudorandom `f64` in `[0.0, 1.0)` for each SIMD lane.
     #[inline(always)]
     pub fn random(&mut self) -> Simd<f64, N> {
-        let exponent = Simd::splat(0x3ff << 52);
-        let mantissa = self.next_u64() & Simd::splat(!0 >> 12);
-        Simd::<f64, N>::from_bits(exponent | mantissa) - Simd::splat(1.0)
+        let result = self.peek();
+        self.advance();
+        result
     }
 }
 
@@ -90,10 +111,10 @@ mod tests {
     #[test]
     fn initial_state_zero() {
         let rng = LuaJitRng::new(Simd::from_array([0.0]));
-        assert_eq!(rng.0[0], Simd::from_array([11588456006894771084]));
-        assert_eq!(rng.0[1], Simd::from_array([8523670790150465103]));
-        assert_eq!(rng.0[2], Simd::from_array([5846242980159741610]));
-        assert_eq!(rng.0[3], Simd::from_array([3037422542655043879]));
+        assert_eq!(rng.0[0], Simd::from_array([15950668860201446978]));
+        assert_eq!(rng.0[1], Simd::from_array([14255206071112240357]));
+        assert_eq!(rng.0[2], Simd::from_array([10449338512064861477]));
+        assert_eq!(rng.0[3], Simd::from_array([2816919823890065346]));
     }
 
     #[test]
@@ -106,8 +127,8 @@ mod tests {
                 actual.0[word] = Simd::splat(1 << bit);
 
                 let mut expected = actual;
-                for _ in 0..10 {
-                    expected.next_u64();
+                for _ in 0..11 {
+                    expected.advance();
                 }
 
                 actual.warmup();
@@ -117,12 +138,13 @@ mod tests {
     }
 
     #[test]
-    fn next_u64() {
+    fn peek() {
         let mut rng = LuaJitRng::new(Simd::from_array([0.0]));
-        assert_eq!(rng.next_u64(), Simd::from_array([12582130546408443968]));
-        assert_eq!(rng.next_u64(), Simd::from_array([8825699021722632148]));
-        assert_eq!(rng.next_u64(), Simd::from_array([6019466693158339278]));
-        assert_eq!(rng.next_u64(), Simd::from_array([9600563046043948041]));
+        for _ in 0..10 {
+            let next = rng.peek();
+            assert_eq!(rng.peek(), next);
+            assert_eq!(rng.random(), next);
+        }
     }
 
     #[test]
@@ -150,5 +172,10 @@ mod benchmarks {
     fn bench_luajit_rng_random(bencher: divan::Bencher) {
         let mut rng = LuaJitRng::<8>::new(black_box(Simd::splat(1.0)));
         bencher.bench_local(|| rng.random());
+    }
+
+    #[divan::bench(name = "LuaJitRng::new().random()", counters = [ItemsCount::new(8_usize)])]
+    fn bench_luajit_rng_new_random() -> Simd<f64, 8> {
+        LuaJitRng::new(black_box(Simd::splat(1.0))).random()
     }
 }
