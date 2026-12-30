@@ -3,6 +3,9 @@ name = "jester"
 version = "0.1.0"
 edition = "2024"
 
+[features]
+round13-div = []
+
 [dependencies]
 
 [dev-dependencies]

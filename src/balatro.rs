@@ -1,13 +1,25 @@
 use std::f64::consts::PI;
-use std::simd::prelude::*;
 use std::simd::StdFloat;
+use std::simd::prelude::*;
 
 /// Rounds each lane in `[0.0, 1.0]` to 13 decimal places, with ties to even.
 #[inline(always)]
 fn round13<const N: usize>(a: Simd<f64, N>) -> Simd<f64, N> {
-    let scale = Simd::splat(1e13);
+    const SCALE: f64 = 1e13;
+    let scale = Simd::splat(SCALE);
     let magic = Simd::splat(1.0 / f64::EPSILON);
-    (a.mul_add(scale, magic) - magic) / scale
+    let n = a.mul_add(scale, magic) - magic;
+
+    // Try --features round13-div on CPUs with fast vector division.
+    if cfg!(feature = "round13-div") {
+        return n / scale;
+    }
+
+    // Brisebarre & Muller, Algorithm 1. For integral n, n / 10^13 stays
+    // at least 1/(2*5^13) ulp from a midpoint. The correction error is < 2^-51 ulp.
+    const HI: f64 = 1.0 / SCALE;
+    const LO: f64 = (-HI).mul_add(SCALE, 1.0) / SCALE;
+    n.mul_add(Simd::splat(HI), n * Simd::splat(LO))
 }
 
 /// Advances Balatro's `pseudoseed` state by one step in each SIMD lane.
@@ -58,6 +70,15 @@ mod tests {
     fn round13_extremes() {
         assert_case!(round13(0.0) => 0.0);
         assert_case!(round13(1.0) => 1.0);
+    }
+
+    #[test]
+    fn round13_reciprocal_correction() {
+        // Plain multiplication rounds 3 * 1e-13 up by one ulp.
+        assert_case!(round13(3e-13) => 3e-13);
+        // Just below and above binary midpoints, respectively.
+        assert_case!(round13(0.5000595955762) => 0.5000595955762);
+        assert_case!(round13(0.5000624747363) => 0.5000624747363);
     }
 
     #[test]
