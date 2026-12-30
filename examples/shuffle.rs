@@ -13,6 +13,7 @@ use jester::luajit_rng::LuaJitRng;
 use jester::search::{Batch, Kernel, SeedRange, search};
 
 const LANES: usize = 32;
+const TYPEABLE: &[u8] = b"123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const USAGE: &str = "\
 Usage: shuffle [--length N] [--threads N] CARD ... CARD
 
@@ -20,7 +21,9 @@ Find seeds that deal the specified opening hand from an unmodified 52-card deck.
 Use eight distinct cards, rank then suit (2-9, T or 10, J, Q, K, A and C, D, H, S).
 Example: shuffle --length 4 8H JH KH 9D 6H 7C JS 6C
 
-  --length N   Seed length, 1 to 8 (default 8). Alphabet: 1-9 and A-Z except O
+By default, search eight-character seeds Balatro can generate (1-9, A-Z except O).
+
+  --length N   Search manually enterable seeds of length 1-8 (includes O even at 8)
   --threads N  Worker count (default: available parallelism)
 
 Matching seeds go to stdout, progress to stderr.";
@@ -169,7 +172,7 @@ fn main() -> ExitCode {
         eprintln!("{message}\n\n{USAGE}");
         ExitCode::from(2)
     };
-    let mut length = 8;
+    let mut range = SeedRange::GENERATABLE;
     let mut threads = thread::available_parallelism().map_or(1, usize::from);
     let mut cards = Vec::new();
     let mut args = std::env::args().skip(1);
@@ -179,14 +182,16 @@ fn main() -> ExitCode {
                 println!("{USAGE}");
                 return ExitCode::SUCCESS;
             }
-            "--length" => length = args.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+            "--length" => {
+                let Some(length @ 1..=8) = args.next().and_then(|v| v.parse().ok()) else {
+                    return error("--length must be between 1 and 8");
+                };
+                range = SeedRange::new(TYPEABLE, length);
+            }
             "--threads" => threads = args.next().and_then(|v| v.parse().ok()).unwrap_or(0),
             _ if arg.starts_with('-') => return error(&format!("unknown option: {arg}")),
             _ => cards.push(arg),
         }
-    }
-    if !(1..=8).contains(&length) {
-        return error("--length must be between 1 and 8");
     }
     if threads == 0 {
         return error("--threads must be positive");
@@ -195,10 +200,6 @@ fn main() -> ExitCode {
         Ok(hand) => hand,
         Err(message) => return error(&message),
     };
-    run(
-        SeedRange::new(SeedRange::GENERATABLE.charset, length),
-        &hand,
-        threads,
-    );
+    run(range, &hand, threads);
     ExitCode::SUCCESS
 }

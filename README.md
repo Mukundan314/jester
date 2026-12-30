@@ -22,7 +22,11 @@ RUSTFLAGS="-C target-cpu=native" cargo +nightly run --release --example shuffle 
 Write each card as rank followed by suit, such as `AS` for the ace of spades
 or `TH` (also `10H`) for the ten of hearts.
 
-Omit `--length` to search eight-character seeds. The example uses all available
-threads by default. Set `--threads N` to limit the worker count. Matching seeds
-go to stdout, so you can redirect them to a file while progress and ETA remain
-visible on stderr.
+By default, the search covers eight-character seeds Balatro can generate
+(`1–9` and `A–Z` except `O`). Use `--length N` for seeds you can enter manually
+at any fixed length from 1 to 8. In particular, `--length 8` includes seeds
+containing `O`. Balatro converts a typed `0` to `O`.
+
+The example uses all available threads by default. Set `--threads N` to limit
+the worker count. Matching seeds go to stdout, so you can redirect them to a
+file while progress and ETA remain visible on stderr.
